@@ -3,9 +3,293 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>260830_Cloudflare_Practice</title>
+    <title>電脳・和モダン戯画</title>
+    <style>
+        :root {
+            --bg-color: #f4f0ea;
+            --main-color: #1a1a1a;
+            --accent-red: #c0392b;
+            --gold: #d4af37;
+            --font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-color);
+            color: var(--main-color);
+            font-family: var(--font-family);
+            overflow-x: hidden;
+            user-select: none;
+        }
+
+        /* 背景の和風パターン */
+        .pattern-bg {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            opacity: 0.05;
+            pointer-events: none;
+            background-image: radial-gradient(var(--main-color) 1px, transparent 0);
+            background-size: 20px 20px;
+            z-index: 0;
+        }
+
+        /* インタラクティブキャンバス */
+        #fx-canvas {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        /* メインコンテンツ */
+        .container {
+            position: relative;
+            z-index: 1;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 40px 20px;
+            text-align: center;
+        }
+
+        h1 {
+            font-size: 3rem;
+            letter-spacing: 0.3em;
+            border-bottom: 2px solid var(--accent-red);
+            display: inline-block;
+            padding-bottom: 10px;
+            margin-bottom: 30px;
+            text-shadow: 2px 2px 0px rgba(0,0,0,0.1);
+        }
+
+        .card-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 20px;
+            margin-top: 30px;
+        }
+
+        .card {
+            background: rgba(255, 255, 255, 0.8);
+            border: 1px solid var(--main-color);
+            padding: 20px;
+            border-radius: 4px;
+            box-shadow: 4px 4px 0px var(--main-color);
+            transition: all 0.2s ease;
+            cursor: pointer;
+        }
+
+        .card:hover {
+            transform: translate(-2px, -2px);
+            box-shadow: 6px 6px 0px var(--accent-red);
+        }
+
+        .card h2 {
+            font-size: 1.2rem;
+            margin-top: 0;
+            color: var(--accent-red);
+        }
+
+        /* 太鼓ギミック */
+        #taiko-area {
+            width: 150px;
+            height: 150px;
+            border-radius: 50%;
+            background: var(--gold);
+            border: 8px solid var(--main-color);
+            margin: 20px auto;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 1.5rem;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+            cursor: pointer;
+            transition: transform 0.05s;
+        }
+        #taiko-area:active {
+            transform: scale(0.95);
+        }
+
+        /* おみくじ結果表示 */
+        #omikuji-result {
+            font-size: 2rem;
+            font-weight: bold;
+            color: var(--accent-red);
+            height: 50px;
+            margin-top: 10px;
+        }
+
+        /* 和風ボタン */
+        .btn-wa {
+            background: var(--main-color);
+            color: var(--bg-color);
+            border: none;
+            padding: 10px 25px;
+            font-family: var(--font-family);
+            font-size: 1rem;
+            cursor: pointer;
+            box-shadow: 3px 3px 0px var(--gold);
+            transition: 0.2s;
+        }
+        .btn-wa:hover {
+            background: var(--accent-red);
+            box-shadow: 3px 3px 0px var(--main-color);
+        }
+    </style>
 </head>
 <body>
-    <h1>Github 連携 テスト！！！！</h1>
+
+    <div class="pattern-bg"></div>
+    <canvas id="fx-canvas"></canvas>
+
+    <div class="container">
+        <h1>電脳・和モダン戯画</h1>
+        <p>画面を連打したりクリックして遊んでクレメンス！</p>
+
+        <div class="card-grid">
+            <div class="card">
+                <h2>一、電脳おみくじ</h2>
+                <p>本日の運勢を占うで！</p>
+                <button class="btn-wa" onclick="drawOmikuji()">おみくじを引く</button>
+                <div id="omikuji-result"></div>
+            </div>
+
+            <div class="card">
+                <h2>二、万葉連打太鼓</h2>
+                <p>連打して波紋を広げろ！</p>
+                <div id="taiko-area" onclick="hitTaiko(event)">叩け！</div>
+                <p>叩いた数: <span id="taiko-count">0</span> 回</p>
+            </div>
+
+            <div class="card">
+                <h2>三、反転の儀</h2>
+                <p>世界の色を反転させるで</p>
+                <button class="btn-wa" onclick="toggleSumimode()">墨汁モード</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 1. マウス追従＋クリック時の桜・墨エフェクト (Canvas)
+        const canvas = document.getElementById('fx-canvas');
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.size = Math.random() * 8 + 2;
+                this.speedX = (Math.random() - 0.5) * 6;
+                this.speedY = (Math.random() - 0.5) * 6;
+                this.color = color;
+                this.opacity = 1;
+            }
+            update() {
+                this.x += this.speedX;
+                this.y += this.speedY;
+                this.opacity -= 0.02;
+            }
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = this.opacity;
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        function createParticles(x, y, count = 10, color = '#c0392b') {
+            for (let i = 0; i < count; i++) {
+                particles.push(new Particle(x, y, color));
+            }
+        }
+
+        window.addEventListener('click', (e) => {
+            const colors = ['#c0392b', '#1a1a1a', '#d4af37', '#ffb7c5'];
+            const randomColor = colors[Math.floor(Math.random() * colors.length)];
+            createParticles(e.clientX, e.clientY, 15, randomColor);
+        });
+
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            particles = particles.filter(p => p.opacity > 0);
+            particles.forEach(p => {
+                p.update();
+                p.draw();
+            });
+            requestAnimationFrame(animate);
+        }
+        animate();
+
+        // 2. おみくじ機能
+        function drawOmikuji() {
+            const results = ['大吉（ネ申）', '吉（ヨシ！）', '中吉', '小吉', '凶（ドンマイ）', '大凶（逆にレア）'];
+            const randomResult = results[Math.floor(Math.random() * results.length)];
+            const resultDiv = document.getElementById('omikuji-result');
+            
+            resultDiv.style.transform = 'scale(0)';
+            resultDiv.style.transition = 'transform 0.3s ease';
+            resultDiv.innerText = randomResult;
+            
+            setTimeout(() => {
+                resultDiv.style.transform = 'scale(1.2)';
+            }, 50);
+        }
+
+        // 3. 太鼓連打機能
+        let count = 0;
+        function hitTaiko(e) {
+            count++;
+            document.getElementById('taiko-count').innerText = count;
+            
+            // Web Audio APIで簡易効果音再生
+            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(120, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+            
+            gain.gain.setValueAtTime(1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+            
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.3);
+
+            // パーティクル発生
+            createParticles(e.clientX, e.clientY, 20, '#d4af37');
+        }
+
+        // 4. 墨汁（ダーク）モード切替
+        let isDark = false;
+        function toggleSumimode() {
+            isDark = !isDark;
+            const root = document.documentElement;
+            if (isDark) {
+                root.style.setProperty('--bg-color', '#121212');
+                root.style.setProperty('--main-color', '#f4f0ea');
+                root.style.setProperty('--accent-red', '#ff4d4d');
+            } else {
+                root.style.setProperty('--bg-color', '#f4f0ea');
+                root.style.setProperty('--main-color', '#1a1a1a');
+                root.style.setProperty('--accent-red', '#c0392b');
+            }
+        }
+    </script>
 </body>
 </html>
